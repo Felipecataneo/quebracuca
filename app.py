@@ -79,7 +79,7 @@ class Puzzle15:
             lst[z], lst[nz] = lst[nz], lst[z]
             yield tuple(lst), move
 
-    def solve(self) -> Optional[List[str]]:
+    def solve(self) -> Tuple[Optional[List[str]], Optional[Tuple[int, int]]]:
         start, correction = Puzzle15.fix_parity(self.state)
 
         pq = []
@@ -97,7 +97,7 @@ class Puzzle15:
                 while current in came_from:
                     path.append(move_from[current])
                     current = came_from[current]
-                return path[::-1]
+                return path[::-1], correction
 
             for nxt, move in Puzzle15.neighbors(current):
                 new_g = g + 1
@@ -108,7 +108,7 @@ class Puzzle15:
                     came_from[nxt] = current
                     move_from[nxt] = move
 
-        return None
+        return None, correction
 
     @staticmethod
     def generate(shuffle_moves: int = 100) -> Tuple[int]:
@@ -207,6 +207,9 @@ def main():
     if 'current_step' not in st.session_state:
         st.session_state.current_step = 0
     
+    if 'correction_made' not in st.session_state:
+        st.session_state.correction_made = None
+    
     # Controles
     col1, col2, col3 = st.columns(3)
     
@@ -216,6 +219,7 @@ def main():
             st.session_state.solving = False
             st.session_state.solution_steps = []
             st.session_state.current_step = 0
+            st.session_state.correction_made = None
             st.rerun()
     
     with col2:
@@ -224,24 +228,27 @@ def main():
             st.session_state.solving = False
             st.session_state.solution_steps = []
             st.session_state.current_step = 0
+            st.session_state.correction_made = None
             st.rerun()
     
     with col3:
         if st.button("✨ Resolver", use_container_width=True, type="primary"):
             puzzle = Puzzle15(st.session_state.puzzle_state)
             
-            if not Puzzle15.is_solvable(tuple(st.session_state.puzzle_state)):
-                st.error("⚠️ Configuração impossível de resolver!")
-            else:
-                with st.spinner("Calculando solução..."):
-                    solution = puzzle.solve()
-                    if solution:
-                        st.session_state.solution_steps = solution
-                        st.session_state.current_step = 0
-                        st.session_state.solving = True
-                        st.rerun()
-                    else:
-                        st.error("Nenhuma solução encontrada")
+            with st.spinner("Calculando solução..."):
+                solution, correction = puzzle.solve()
+                if solution:
+                    st.session_state.solution_steps = solution
+                    st.session_state.current_step = 0
+                    st.session_state.solving = True
+                    st.session_state.correction_made = correction
+                    
+                    if correction:
+                        st.info(f"ℹ️ Configuração impossível detectada. Trocadas automaticamente: {correction[0]} ↔ {correction[1]}")
+                    
+                    st.rerun()
+                else:
+                    st.error("Nenhuma solução encontrada")
     
     st.markdown("---")
     
@@ -273,6 +280,7 @@ def main():
                 st.session_state.solving = False
                 st.session_state.solution_steps = []
                 st.session_state.current_step = 0
+                st.session_state.correction_made = None
                 st.success("✅ Configuração aplicada!")
                 st.rerun()
     
@@ -282,11 +290,14 @@ def main():
     current_display_state = tuple(st.session_state.puzzle_state)
     
     if st.session_state.solving and st.session_state.solution_steps:
+        # Aplica correção se houver
+        if st.session_state.correction_made:
+            corrected_state, _ = Puzzle15.fix_parity(current_display_state)
+            current_display_state = corrected_state
+        
         # Aplicar movimentos até o passo atual
-        temp_state = tuple(st.session_state.puzzle_state)
         for i in range(st.session_state.current_step):
-            temp_state = Puzzle15.apply_move(temp_state, st.session_state.solution_steps[i])
-        current_display_state = temp_state
+            current_display_state = Puzzle15.apply_move(current_display_state, st.session_state.solution_steps[i])
     
     st.markdown("### Estado Atual")
     render_puzzle(current_display_state)
@@ -299,6 +310,8 @@ def main():
         
         if st.session_state.current_step < len(st.session_state.solution_steps):
             st.info(f"**Próximo movimento:** {st.session_state.solution_steps[st.session_state.current_step]}")
+        else:
+            st.success("✅ Puzzle resolvido!")
         
         col1, col2, col3, col4 = st.columns(4)
         
@@ -356,9 +369,10 @@ def main():
     
     col1, col2, col3 = st.columns(3)
     col1.metric("Status", "✅ Resolvido" if is_solved else "❌ Não resolvido")
-    col2.metric("Solucionável", "✅ Sim" if is_solvable else "❌ Não")
+    col2.metric("Paridade", "✅ Válida" if is_solvable else "⚠️ Corrigida")
     col3.metric("Distância Manhattan", manhattan)
 
 
 if __name__ == "__main__":
     main()
+
